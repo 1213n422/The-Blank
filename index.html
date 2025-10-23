@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Blank</title>
+<style>
+body { margin:0; padding:0; overflow:hidden; font-family:'Pretendard',sans-serif; background:#B9E5C4; }
+#background-video { position:fixed; top:0; left:0; min-width:100%; min-height:100%; object-fit:cover; z-index:-2; }
+#dotCanvas { position:fixed; top:0; left:0; width:100%; height:100%; z-index:0; pointer-events:none; }
+#wrapper { width:1440px; height:900px; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%) scale(1); z-index:1; }
+.container { display:flex; flex-direction:column; justify-content:center; align-items:center; height:100%; transform:translate(-5px, -70px); }
+h2 { font-size:40px; font-weight:500; margin-bottom:40px; text-align:left; color:#FF4B4B; width:1240px; }
+h2 span { font-size:30px; opacity:1; }
+.input-box { display:flex; align-items:center; border:3px solid #FF4B4B; border-radius:80px; padding:14px 30px; width:1240px; }
+input { flex:1; font-size:38px; color:#FF4B4B; background:transparent; border:none; outline:none; caret-color:#FF4B4B; }
+input::placeholder { color:rgba(255,75,75,0.2); text-align:center; }
+.refresh-btn { font-size:70px; cursor:pointer; border:none; background:transparent; color:#FF4B4B; line-height:1; top:-2px; transition:transform 0.2s ease; }
+.refresh-btn:hover { transform:rotate(90deg); }
+.tip { position:absolute; bottom:70px; width:100%; text-align:center; font-size:25px; color:#FF4B4B; }
+</style>
+</head>
+<body>
+
+<video autoplay loop muted playsinline id="background-video">
+  <source src="background_gradient.mp4" type="video/mp4">
+</video>
+
+<canvas id="dotCanvas"></canvas>
+
+<div id="wrapper">
+  <div class="container">
+    <h2 id="question">오늘 무슨 음악을 들었나요? <span>What music did you listen to today?</span></h2>
+    <div class="input-box">
+      <input id="answer" type="text" maxlength="20" placeholder="Type your answer and press Enter" />
+      <button class="refresh-btn" id="refresh">↻</button>
+    </div>
+  </div>
+  <div class="tip">Tip. “ 진짜 ”를 찾으세요. Find the real one.</div>
+</div>
+
+<script>
+const canvas = document.getElementById('dotCanvas');
+const ctx = canvas.getContext('2d');
+let width = window.innerWidth;
+let height = window.innerHeight;
+canvas.width = width;
+canvas.height = height;
+
+const emojis = ["🎵","💦","💛","☂️","🌱","🍸","👎","🦆","🌙","📞","✏️"];
+let dotData = [];
+
+// 🌸 타원형 비움 영역 + 자연스러운 경계
+function getEllipseFadeFactor(x, y) {
+  const wrapper = document.getElementById('wrapper').getBoundingClientRect();
+  const cx = wrapper.left + wrapper.width / 2;
+  const cy = wrapper.top + wrapper.height * 0.45;
+  const rx = wrapper.width * 0.55;
+  const ry = wrapper.height * 0.18;
+
+  const value = ((x - cx) * (x - cx)) / (rx * rx) + ((y - cy) * (y - cy)) / (ry * ry);
+  const fadeStart = 0.8;  // 부드러운 시작
+  const fadeEnd = 1.1;    // 부드러운 끝
+  if (value < fadeStart) return 0;  // 완전 비움
+  if (value > fadeEnd) return 1;    // 완전 표시
+  return (value - fadeStart) / (fadeEnd - fadeStart);
+}
+
+// 🎨 emoji 점묘화 생성
+function createEmojiDot(emoji, x, y, size = 40, step = 4) {
+  const tempCanvas = document.createElement('canvas');
+  tempCanvas.width = size;
+  tempCanvas.height = size;
+  const tctx = tempCanvas.getContext('2d');
+  tctx.font = `${size}px serif`;
+  tctx.textBaseline = 'top';
+  tctx.fillStyle = 'black';
+  tctx.fillText(emoji, 0, 0);
+
+  const imageData = tctx.getImageData(0, 0, size, size);
+  const dots = [];
+
+  for (let i = 0; i < size; i += step) {
+    for (let j = 0; j < size; j += step) {
+      const idx = (i * size + j) * 4;
+      const alpha = imageData.data[idx + 3] / 255;
+      const px = x + j;
+      const py = y + i;
+
+      const fade = getEllipseFadeFactor(px, py);
+      const effectiveAlpha = alpha * (0.6 + Math.random() * 0.4) * fade; // 너무 흐린 점 제거, 자연스러운 밝기 차
+
+      if (effectiveAlpha > 0.08) { // 너무 투명한 점 제거
+        dots.push({ x: px, y: py, radius: 1 + Math.random(), alpha: effectiveAlpha });
+      }
+    }
+  }
+  return dots;
+}
+
+// 점묘화 전체 생성
+function generateDotArt(count = 25) {
+  dotData = [];
+  for (let i = 0; i < count; i++) {
+    const emoji = emojis[Math.floor(Math.random() * emojis.length)];
+    const emojiSize = 40;
+    const x = Math.random() * (width - emojiSize);
+    const y = Math.random() * (height - emojiSize);
+    const dots = createEmojiDot(emoji, x, y, emojiSize, 4);
+    dotData.push(...dots);
+  }
+}
+
+// 그리기
+function drawDotArt() {
+  ctx.clearRect(0, 0, width, height);
+  dotData.forEach(d => {
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.radius, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,75,75,${d.alpha})`;
+    ctx.fill();
+  });
+}
+
+// 질문 바꾸기
+function changeQuestion() {
+  const questions = [
+    { ko:"오늘 무슨 음악을 들었나요?", en:"What music did you listen to today?" },
+    { ko:"지금 기분을 한 단어로 표현한다면?", en:"Describe your mood in one word." },
+    { ko:"오늘 하루를 색으로 표현한다면?", en:"If today were a color, what would it be?" },
+    { ko:"오늘 가장 기억에 남는 순간은?", en:"What moment stood out to you today?" },
+    { ko:"오늘 아침식사를 했나요?", en:"Did you eat breakfast today?" },
+    { ko:"지금 듣고 싶은 노래는?", en:"What song do you want to hear now?" },
+    { ko:"오늘 본 하늘은 어땠나요?", en:"How was the sky today?" },
+    { ko:"오늘의 작은 목표가 있나요?", en:"Do you have a small goal for today?" },
+    { ko:"지금 떠오르는 단어는?", en:"What word comes to your mind now?" },
+    { ko:"오늘 기분 좋은 순간이 있었나요?", en:"Did you have a good moment today?" }
+  ];
+  const q = questions[Math.floor(Math.random() * questions.length)];
+  document.getElementById('question').innerHTML = `${q.ko} <span>${q.en}</span>`;
+}
+
+// 엔터 입력 이벤트
+const answerInput = document.getElementById('answer');
+answerInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const placeholder = answerInput.placeholder;
+    answerInput.value = "키보드를 다시 숨겨주세요 :)";
+    answerInput.style.color = "rgba(255,75,75,0.7)";
+    setTimeout(() => {
+      answerInput.value = "";
+      answerInput.style.color = "#FF4B4B";
+      answerInput.placeholder = placeholder;
+    }, 3500);
+  }
+});
+
+// 초기 생성
+generateDotArt();
+drawDotArt();
+
+// 새로고침 버튼
+document.getElementById('refresh').addEventListener('click', () => {
+  generateDotArt();
+  drawDotArt();
+  changeQuestion();
+});
+
+// 창 크기 변경 시
+window.addEventListener('resize', () => {
+  width = window.innerWidth;
+  height = window.innerHeight;
+  canvas.width = width;
+  canvas.height = height;
+  generateDotArt();
+  drawDotArt();
+});
+</script>
+</body>
+</html>
